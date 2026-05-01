@@ -2,7 +2,7 @@ preset raw;
 
 const highp float PI = 3.1415926535897932384626433;
 const highp float LIGHTING_HEIGHT = 1.0;
-const highp int VOLUMETRIC_STEPS = 8;
+const highp int VOLUMETRIC_STEPS = 5;
 
 varying highp vec2 worldPosition;
 
@@ -77,21 +77,27 @@ highp float psychophysicalFlicker(highp float sourceSeed)
 
 highp float volumetricMarch(highp vec2 diff, highp float normalizedDistance, highp float sourceSeed)
 {
+    if (normalizedDistance >= 1.0)
+    {
+        return 0.0;
+    }
+
     highp vec2 stepVector = diff / float(VOLUMETRIC_STEPS);
-    highp vec2 p = lightCenter;
+    highp float phase = pow(1.0 - normalizedDistance, 1.6);
+    highp float jitter = hash12(floor(worldPosition * 8.0) + vec2(sourceSeed, sourceSeed * 7.0));
+    highp vec2 p = lightCenter + stepVector * jitter;
     highp float transmittance = 1.0;
     highp float accumulated = 0.0;
 
     for (int i = 0; i < VOLUMETRIC_STEPS; i++)
     {
-        p += stepVector;
         highp float fog = valueNoise(p * 0.55 + vec2(sourceSeed * 13.0, TIME * 0.07));
         fog = smoothstep(0.34, 1.0, fog);
 
-        highp float phase = pow(1.0 - normalizedDistance, 1.6);
-        highp float density = fog * (0.010 + lightSoftness * 0.005) * phase;
+        highp float density = fog * (0.012 + lightSoftness * 0.004) * phase;
         accumulated += density * transmittance;
         transmittance *= 1.0 - density;
+        p += stepVector;
     }
 
     return clamp(accumulated, 0.0, 0.25);
@@ -101,6 +107,12 @@ void fragment()
 {
     highp vec2 diff = worldPosition - lightCenter;
     highp float distSquared = dot(diff, diff);
+    highp float rangeSquared = lightRange * lightRange;
+    if (distSquared > rangeSquared)
+    {
+        discard;
+    }
+
     highp float dist = sqrt(distSquared + LIGHTING_HEIGHT);
     highp float sourceSeed = hash12(lightCenter + vec2(lightRange, lightPower));
 
