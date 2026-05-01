@@ -253,7 +253,7 @@ public sealed partial class AudioSystem : SharedAudioSystem
         // If audio came into range then start playback at the correct position.
         var offset = CalculateAudioPosition(entity, (float) length.Value.TotalSeconds);
 
-        if (TryAudioLimit(component.FileName))
+        if (TryAudioLimit(entity, component.FileName))
         {
             var newSource = _audio.CreateAudioSource(audioResource);
 
@@ -391,6 +391,7 @@ public sealed partial class AudioSystem : SharedAudioSystem
 
             // Resume playing.
             component.Volume = component.Params.Volume;
+            ApplyPsychoacousticMix(component, 0f, 0f);
             return;
         }
 
@@ -436,18 +437,19 @@ public sealed partial class AudioSystem : SharedAudioSystem
         }
 
         // Update audio occlusion
+        float occlusion;
         if ((component.Flags & AudioFlags.NoOcclusion) == AudioFlags.NoOcclusion)
         {
-            component.Occlusion = 0f;
+            occlusion = 0f;
         }
         else
         {
-            var occlusion = GetOcclusion(listener, delta, distance, parentUid);
-            component.Occlusion = occlusion;
+            occlusion = GetOcclusion(listener, delta, distance, parentUid);
         }
 
         // Update audio positions.
         component.Position = worldPos;
+        ApplyPsychoacousticMix(component, distance, occlusion);
 
         // Make race cars go NYYEEOOOOOMMMMM
         if (_physicsQuery.TryGetComponent(parentUid, out var physicsComp))
@@ -457,6 +459,30 @@ public sealed partial class AudioSystem : SharedAudioSystem
             var velocity = _physics.GetMapLinearVelocity(parentUid, physicsComp);
             component.Velocity = velocity;
         }
+    }
+
+    private void ApplyPsychoacousticMix(AudioComponent component, float distance, float rawOcclusion)
+    {
+        var parameters = component.Params;
+        var bus = PsychoacousticAudioModel.GetBusDefinition(parameters.Bus);
+        var seconds = (float) Timing.CurTime.TotalSeconds;
+        var audioDistance = GetAudioDistance(distance);
+        var mix = PsychoacousticAudioModel.EvaluateSource(
+            parameters.PsychoacousticProfile,
+            parameters.Bus,
+            parameters.AcousticMaterial,
+            parameters.FearIntensity,
+            audioDistance,
+            GetAudioDistance(parameters.ReferenceDistance),
+            GetAudioDistance(parameters.MaxDistance),
+            parameters.RolloffFactor,
+            rawOcclusion,
+            seconds);
+
+        component.Source.BusGain = SharedAudioSystem.VolumeToGain(bus.GainDb);
+        component.Source.PsychoacousticGain = mix.Gain;
+        component.Pitch = parameters.Pitch * mix.Pitch;
+        component.Occlusion = mix.Occlusion;
     }
 
     /// <summary>
@@ -769,10 +795,15 @@ public sealed partial class AudioSystem : SharedAudioSystem
     {
         source.Pitch = audioParams.Pitch;
         source.Volume = audioParams.Volume;
-        source.RolloffFactor = audioParams.RolloffFactor;
+        // Distance falloff is evaluated by the psychoacoustic model so that all
+        // backends share inverse-square/log-corrected attenuation instead of
+        // relying on backend-specific OpenAL distance curves.
+        source.RolloffFactor = 0f;
         source.MaxDistance = GetAudioDistance(audioParams.MaxDistance);
         source.ReferenceDistance = GetAudioDistance(audioParams.ReferenceDistance);
         source.Looping = audioParams.Loop;
+        source.BusGain = SharedAudioSystem.VolumeToGain(PsychoacousticAudioModel.GetBusDefinition(audioParams.Bus).GainDb);
+        source.PsychoacousticGain = 1f;
     }
 
     private void OnEntityCoordinates(PlayAudioPositionalMessage ev)

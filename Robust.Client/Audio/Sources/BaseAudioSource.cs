@@ -32,6 +32,9 @@ public abstract class BaseAudioSource : IAudioSource
     /// Prior gain that was set.
     /// </summary>
     private float _gain;
+    private float _busGain = 1f;
+    private float _psychoacousticGain = 1f;
+    private float _occlusionDirectGain = 1f;
 
     private float _occlusion;
 
@@ -214,17 +217,33 @@ public abstract class BaseAudioSource : IAudioSource
             }
 
             _checkDisposed();
-            var priorOcclusion = 1f;
-            if (!IsEfxSupported)
-            {
-                AL.GetSource(SourceHandle, ALSourcef.Gain, out var priorGain);
-                // Default to 0 to avoid spiking audio, just means it will be muted for a frame in this case.
-                priorOcclusion = _gain == 0 ? 1f : priorGain / _gain;
-            }
-
             _gain = value;
-            AL.Source(SourceHandle, ALSourcef.Gain, _gain * priorOcclusion);
-            Master.LogALError($"Gain is {_gain:0.00} and priorOcclusion is {priorOcclusion:0.00}. EFX supported: {IsEfxSupported}");
+            ApplyEffectiveGain();
+            Master.LogALError($"Gain is {_gain:0.00}, bus gain is {_busGain:0.00}, psychoacoustic gain is {_psychoacousticGain:0.00}, direct occlusion gain is {_occlusionDirectGain:0.00}. EFX supported: {IsEfxSupported}");
+        }
+    }
+
+    /// <inheritdoc />
+    public float BusGain
+    {
+        get => _busGain;
+        set
+        {
+            _checkDisposed();
+            _busGain = Math.Clamp(value, 0f, 4f);
+            ApplyEffectiveGain();
+        }
+    }
+
+    /// <inheritdoc />
+    public float PsychoacousticGain
+    {
+        get => _psychoacousticGain;
+        set
+        {
+            _checkDisposed();
+            _psychoacousticGain = Math.Clamp(value, 0f, 4f);
+            ApplyEffectiveGain();
         }
     }
 
@@ -293,12 +312,13 @@ public abstract class BaseAudioSource : IAudioSource
             var gain = MathF.Pow(cutoff, 0.1f);
             if (IsEfxSupported)
             {
+                _occlusionDirectGain = 1f;
                 SetOcclusionEfx(gain, cutoff);
             }
             else
             {
-                gain *= gain * gain;
-                AL.Source(SourceHandle, ALSourcef.Gain, _gain * gain);
+                _occlusionDirectGain = gain * gain * gain;
+                ApplyEffectiveGain();
             }
 
             _occlusion = value;
@@ -382,6 +402,15 @@ public abstract class BaseAudioSource : IAudioSource
         ALC.EFX.Filter(FilterHandle, FilterFloat.LowpassGain, gain);
         ALC.EFX.Filter(FilterHandle, FilterFloat.LowpassGainHF, cutoff);
         AL.Source(SourceHandle, ALSourcei.EfxDirectFilter, FilterHandle);
+    }
+
+    private void ApplyEffectiveGain()
+    {
+        var gain = _gain * _busGain * _psychoacousticGain;
+        if (!IsEfxSupported)
+            gain *= _occlusionDirectGain;
+
+        AL.Source(SourceHandle, ALSourcef.Gain, gain);
     }
 
     protected static bool AreFinite(float x, float y)

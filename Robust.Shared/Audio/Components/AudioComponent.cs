@@ -208,6 +208,26 @@ public sealed partial class AudioComponent : Component, IAudioSource
     }
 
     /// <summary>
+    /// <see cref="IAudioSource.BusGain"/>
+    /// </summary>
+    [ViewVariables]
+    public float BusGain
+    {
+        get => Source.BusGain;
+        set => Source.BusGain = value;
+    }
+
+    /// <summary>
+    /// <see cref="IAudioSource.PsychoacousticGain"/>
+    /// </summary>
+    [ViewVariables]
+    public float PsychoacousticGain
+    {
+        get => Source.PsychoacousticGain;
+        set => Source.PsychoacousticGain = value;
+    }
+
+    /// <summary>
     /// <see cref="IAudioSource.Occlusion"/>
     /// </summary>
     [ViewVariables]

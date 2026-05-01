@@ -15,6 +15,9 @@ namespace Robust.Client.Audio;
 
 internal sealed partial class AudioManager : IAudioInternal
 {
+    private const int AlcHrtfSoft = 0x1992;
+    private const int AlcTrue = 1;
+
     [Shared.IoC.Dependency] private readonly IConfigurationManager _cfg = default!;
     [Shared.IoC.Dependency] private readonly ILogManager _logMan = default!;
     [Shared.IoC.Dependency] private readonly IReloadManager _reload = default!;
@@ -48,7 +51,29 @@ internal sealed partial class AudioManager : IAudioInternal
     {
         unsafe
         {
-            _openALContext = ALC.CreateContext(_openALDevice, (int*) 0);
+            if (HasAlDeviceExtension("ALC_SOFT_HRTF"))
+            {
+                Span<int> attributes = stackalloc int[]
+                {
+                    AlcHrtfSoft, AlcTrue,
+                    0,
+                };
+
+                fixed (int* ptr = attributes)
+                {
+                    _openALContext = ALC.CreateContext(_openALDevice, ptr);
+                }
+
+                if (_openALContext == ALContext.Null)
+                {
+                    OpenALSawmill.Warning("OpenAL HRTF context creation failed; falling back to the default context.");
+                    _openALContext = ALC.CreateContext(_openALDevice, (int*) 0);
+                }
+            }
+            else
+            {
+                _openALContext = ALC.CreateContext(_openALDevice, (int*) 0);
+            }
         }
 
         ALC.MakeContextCurrent(_openALContext);
@@ -65,6 +90,7 @@ internal sealed partial class AudioManager : IAudioInternal
         OpenALSawmill.Debug("OpenAL Vendor: {0}", AL.Get(ALGetString.Vendor));
         OpenALSawmill.Debug("OpenAL Renderer: {0}", AL.Get(ALGetString.Renderer));
         OpenALSawmill.Debug("OpenAL Version: {0}", AL.Get(ALGetString.Version));
+        OpenALSawmill.Info("OpenAL HRTF request: {0}", HasAlDeviceExtension("ALC_SOFT_HRTF") ? "enabled" : "driver extension unavailable");
     }
 
     private bool _audioOpenDevice()

@@ -61,6 +61,16 @@ public interface IAudioSource : IDisposable
     /// </summary>
     float Gain { get; set; }
 
+    /// <summary>
+    /// Mixer-bus scalar applied after the source's own gain.
+    /// </summary>
+    float BusGain { get; set; }
+
+    /// <summary>
+    /// Psychoacoustic scalar applied after bus gain and before backend occlusion.
+    /// </summary>
+    float PsychoacousticGain { get; set; }
+
     float MaxDistance { get; set; }
 
     float RolloffFactor { get; set; }

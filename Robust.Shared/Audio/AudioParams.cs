@@ -90,6 +90,36 @@ namespace Robust.Shared.Audio
         public float PlayOffsetSeconds { get; set; } = Default.PlayOffsetSeconds;
 
         /// <summary>
+        /// Mixer bus used for layered gain staging and DSP routing.
+        /// </summary>
+        [DataField]
+        public AudioBus Bus { get; set; } = Default.Bus;
+
+        /// <summary>
+        /// Psychoacoustic profile used to bias pitch, gain, occlusion and voice priority.
+        /// </summary>
+        [DataField]
+        public PsychoacousticProfile PsychoacousticProfile { get; set; } = Default.PsychoacousticProfile;
+
+        /// <summary>
+        /// Local fear intensity for this sound, normalized to the 0..1 range.
+        /// </summary>
+        [DataField]
+        public float FearIntensity { get; set; } = Default.FearIntensity;
+
+        /// <summary>
+        /// Dominant material profile used by attenuation and occlusion shaping.
+        /// </summary>
+        [DataField]
+        public AcousticMaterialProfile AcousticMaterial { get; set; } = Default.AcousticMaterial;
+
+        /// <summary>
+        /// Allows a source to bypass the ordinary compression priority model. Intended for short startle events.
+        /// </summary>
+        [DataField]
+        public bool BypassMasterCompressor { get; set; } = Default.BypassMasterCompressor;
+
+        /// <summary>
         ///     If not null, this will randomly modify the pitch scale by adding a number drawn from a normal distribution with this deviation.
         /// </summary>
         [DataField]
@@ -100,7 +130,14 @@ namespace Robust.Shared.Audio
         /// <summary>
         ///     The "default" audio configuration.
         /// </summary>
-        public static readonly AudioParams Default = new(0, 1, SharedAudioSystem.DefaultSoundRange, 1, 1, false, 0f);
+        public static readonly AudioParams Default = new(0, 1, SharedAudioSystem.DefaultSoundRange, 1, 1, false, 0f)
+        {
+            Bus = AudioBus.Sfx,
+            PsychoacousticProfile = PsychoacousticProfile.Neutral,
+            FearIntensity = 0f,
+            AcousticMaterial = AcousticMaterialProfile.Concrete,
+            BypassMasterCompressor = false,
+        };
 
         // explicit parameterless constructor required so that default values get set properly.
         public AudioParams() { }
@@ -229,6 +266,39 @@ namespace Robust.Shared.Audio
         {
             var me = this;
             me.PlayOffsetSeconds = offset;
+            return me;
+        }
+
+        [Pure]
+        public readonly AudioParams WithBus(AudioBus bus)
+        {
+            var me = this;
+            me.Bus = bus;
+            return me;
+        }
+
+        [Pure]
+        public readonly AudioParams WithPsychoacousticProfile(PsychoacousticProfile profile, float fearIntensity = 0f)
+        {
+            var me = this;
+            me.PsychoacousticProfile = profile;
+            me.FearIntensity = Math.Clamp(fearIntensity, 0f, 1f);
+            return me;
+        }
+
+        [Pure]
+        public readonly AudioParams WithAcousticMaterial(AcousticMaterialProfile material)
+        {
+            var me = this;
+            me.AcousticMaterial = material;
+            return me;
+        }
+
+        [Pure]
+        public readonly AudioParams WithMasterCompressorBypass(bool bypass)
+        {
+            var me = this;
+            me.BypassMasterCompressor = bypass;
             return me;
         }
     }
