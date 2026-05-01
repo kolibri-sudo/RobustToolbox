@@ -602,6 +602,7 @@ namespace Robust.Client.Graphics.Clyde
 
         public void Shutdown()
         {
+            ShutdownLighting();
             _glContext?.Shutdown();
             ShutdownWindowing();
         }
